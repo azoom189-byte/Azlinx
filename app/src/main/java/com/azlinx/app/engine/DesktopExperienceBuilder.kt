@@ -448,10 +448,10 @@ object DesktopExperienceBuilder {
               xfce4-panel --disable-wm-check &
               sleep 2
               for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep "last-image"); do
-                xfconf-query -c xfce4-desktop -p "$prop" -s /root/.azlinx/wallpaper.png 2>/dev/null || true
+                xfconf-query -c xfce4-desktop -p "${'$'}prop" -s /root/.azlinx/wallpaper.png 2>/dev/null || true
               done
               for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep "image-style"); do
-                xfconf-query -c xfce4-desktop -p "$prop" -s 5 2>/dev/null || true
+                xfconf-query -c xfce4-desktop -p "${'$'}prop" -s 5 2>/dev/null || true
               done
               wait
             '
