@@ -67,8 +67,9 @@
         android:id="@+id/floatingToolbar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="10dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="10dp"
+        android:visibility="gone"
         android:background="@drawable/bg_toolbar_pill"
         android:padding="6dp"
         android:scrollbars="none">

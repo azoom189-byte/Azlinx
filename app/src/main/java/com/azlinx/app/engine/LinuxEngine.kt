@@ -50,7 +50,7 @@ object LinuxEngine {
     }
 
     fun isProfileInstalled(context: Context, profileId: String): Boolean {
-        return File(getRootfsDir(context), "root/.azlinx/installed_$profileId").exists()
+        return File(getRootfsDir(context), "root/.azlinx/installed_${profileId}_v2").exists()
     }
 
     fun resetRootfs(context: Context) {
@@ -284,7 +284,7 @@ object LinuxEngine {
                 apk add --no-cache "${'$'}pkg" || echo "WARN: optional pkg ${'$'}pkg skipped"
             done
             mkdir -p /root/.azlinx
-            touch /root/.azlinx/installed_${profile.id}
+            touch /root/.azlinx/installed_${profile.id}_v2
             echo "AZLINX_INSTALL_DONE"
         """.trimIndent()
 
@@ -327,7 +327,13 @@ object LinuxEngine {
         if (!ensureRootfsInstalled(context, onStatus)) return@withContext false
         if (!ensureProfileInstalled(context, profile, onStatus)) return@withContext false
 
-        val geometry = if (survival1Gb) "1280x720" else "1600x900"
+        DesktopExperienceBuilder.setupDesktopFiles(getRootfsDir(context))
+        val geometry = when {
+            broadcastLan && survival1Gb -> "1280x720"
+            broadcastLan -> "1600x900"
+            survival1Gb -> "1360x640"
+            else -> "1600x760"
+        }
         val depth = if (survival1Gb) "16" else "24"
         val localhostFlag = if (broadcastLan) "-localhost=0" else "-localhost=1"
 
@@ -343,8 +349,7 @@ object LinuxEngine {
             XVNC_PID=${'$'}!
             sleep 1
             xsetroot -solid "#0D141D" 2>/dev/null || true
-            dbus-launch --sh-syntax >/tmp/dbus.env 2>/dev/null || true
-            [ -f /tmp/dbus.env ] && . /tmp/dbus.env
+            export XDG_DATA_DIRS=/usr/local/share:/usr/share
             ${profile.startCommand} &
             wait ${'$'}XVNC_PID
         """.trimIndent()

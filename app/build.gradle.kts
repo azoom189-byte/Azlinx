@@ -12,8 +12,8 @@ android {
         minSdk = 24
         // targetSdk 28 enables executing native PRoot/BusyBox binaries without Android 10+ W^X blocks
         targetSdk = 28
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

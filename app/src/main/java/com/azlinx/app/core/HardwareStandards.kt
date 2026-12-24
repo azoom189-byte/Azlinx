@@ -44,34 +44,34 @@ object HardwareStandards {
 
     val profiles = listOf(
         DesktopProfile(
-            id = "openbox",
-            title = "Openbox (فائق الخفة — قياسي)",
-            ramEstimate = "80 - 150 MB RAM",
-            minFreeMbRecommended = 350,
-            minTotalMbRequired = 2000,
-            description = "أسرع واجهة لأجهزة 4 جيجا رام ووضع الرام الواحد. تأتي بشريط مهام tint2 ومدير ملفات وطرفية ومحرر نصوص.",
-            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad adwaita-icon-theme",
-            startCommand = "tint2 &\nexec openbox-session"
+            id = "xfce",
+            title = "Azlinx OS — XFCE الكامل (موصى به)",
+            ramEstimate = "280 - 420 MB RAM",
+            minFreeMbRecommended = 750,
+            minTotalMbRequired = 3400,
+            description = "واجهة نظام تشغيل حقيقية: شريط مهام سفلي، قائمة ابدأ بالبحث، خلفية عصرية، أيقونات سطح مكتب، ثيم داكن، ودعم العربية.",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator papirus-icon-theme adwaita-icon-theme arc-theme gnome-themes-extra font-noto font-noto-arabic gvfs bash curl htop",
+            startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
         ),
         DesktopProfile(
             id = "lxqt",
-            title = "LXQt (متوازن بشكل كمبيوتر كامل)",
+            title = "LXQt (سطح مكتب متكامل وخفيف)",
             ramEstimate = "180 - 280 MB RAM",
-            minFreeMbRecommended = 650,
-            minTotalMbRequired = 3500,
-            description = "واجهة سطح مكتب متكاملة بقائمة ابدأ وشريط مهام وإعدادات كاملة، ممتازة لأجهزة 4 جيجا رام فأكثر.",
-            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox adwaita-icon-theme",
-            startCommand = "exec startlxqt"
+            minFreeMbRecommended = 600,
+            minTotalMbRequired = 3400,
+            description = "واجهة كمبيوتر كاملة بقائمة ابدأ وشريط مهام وإعدادات متكاملة واستهلاك رام منخفض جداً.",
+            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox papirus-icon-theme adwaita-icon-theme font-noto font-noto-arabic bash",
+            startCommand = "dbus-run-session -- startlxqt"
         ),
         DesktopProfile(
-            id = "xfce",
-            title = "XFCE Lite (عصري وقابل للتخصيص)",
-            ramEstimate = "300 - 450 MB RAM",
-            minFreeMbRecommended = 950,
-            minTotalMbRequired = 3500,
-            description = "واجهة سطح مكتب غنية وأنيقة. في وضع الرام الواحد يتم تعطيل المؤثرات والظلال تلقائياً لتوفير الذاكرة.",
-            apkPackages = "xfce4 xfce4-terminal thunar mousepad adwaita-icon-theme",
-            startCommand = "xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true\nexec startxfce4"
+            id = "openbox",
+            title = "Openbox (فائق الخفة للرام المنخفض)",
+            ramEstimate = "90 - 160 MB RAM",
+            minFreeMbRecommended = 300,
+            minTotalMbRequired = 2000,
+            description = "أسرع واجهة لأجهزة 4 جيجا رام برام فاضي محدود. تأتي مع خلفية وأيقونات سطح مكتب وشريط مهام سفلي.",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad papirus-icon-theme adwaita-icon-theme font-noto font-noto-arabic bash",
+            startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
         ),
         DesktopProfile(
             id = "jwm",
@@ -79,7 +79,7 @@ object HardwareStandards {
             ramEstimate = "50 - 90 MB RAM",
             minFreeMbRecommended = 200,
             minTotalMbRequired = 1500,
-            description = "أخف واجهة ممكنة على الإطلاق، مناسبة للتجربة المحلية حتى على الأجهزة محدودة الرام جداً.",
+            description = "أخف واجهة ممكنة على الإطلاق للتشغيل المحلي حتى على الأجهزة محدودة الرام جداً.",
             apkPackages = "jwm xterm pcmanfm",
             startCommand = "exec jwm"
         )
@@ -93,7 +93,6 @@ object HardwareStandards {
         val totalMb = mi.totalMem / (1024L * 1024L)
         val availMb = mi.availMem / (1024L * 1024L)
 
-        // Physical 4GB RAM Android phones report ~3500-3950 MB usable kernel RAM
         val meets4Gb = totalMb >= 3400L
         val isLowFree = availMb <= 1350L
 
@@ -126,11 +125,11 @@ object HardwareStandards {
 
     fun evaluateProfile(profile: DesktopProfile, report: HardwareReport, survival1Gb: Boolean): ProfileSuitability {
         val effectiveAvail = if (survival1Gb) report.availRamMb + 200 else report.availRamMb
-        if (!report.meets4GbStandard && profile.minTotalMbRequired >= 3500) {
+        if (!report.meets4GbStandard && profile.minTotalMbRequired >= 3400) {
             return ProfileSuitability.HEAVY
         }
         return when {
-            report.availRamMb >= profile.minFreeMbRecommended + 250 -> ProfileSuitability.RECOMMENDED
+            report.availRamMb >= profile.minFreeMbRecommended + 200 -> ProfileSuitability.RECOMMENDED
             effectiveAvail >= profile.minFreeMbRecommended -> ProfileSuitability.SURVIVAL_OK
             else -> ProfileSuitability.HEAVY
         }
