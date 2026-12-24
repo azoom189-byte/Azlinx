@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity() {
                         putExtra(LinuxHostService.EXTRA_RESOLUTION, resolution)
                         putExtra(LinuxHostService.EXTRA_BROADCAST_LAN, broadcastLan)
                     }
-                    ContextCompat.startForegroundService(this@MainActivity, svcIntent)
+                    try { ContextCompat.startForegroundService(this@MainActivity, svcIntent) } catch (e: Exception) { LogManager.log("SERVICE", "FGS: ${e.message}") }
                     openLocalDesktop()
                 } else {
                     Toast.makeText(

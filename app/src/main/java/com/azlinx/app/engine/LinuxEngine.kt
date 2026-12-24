@@ -2,6 +2,7 @@ package com.azlinx.app.engine
 
 import android.content.Context
 import android.os.Build
+import android.system.Os
 import com.azlinx.app.core.DesktopProfile
 import com.azlinx.app.core.LogManager
 import com.azlinx.app.core.TarGzExtractor
@@ -31,9 +32,15 @@ object LinuxEngine {
     fun getRootfsDir(context: Context): File = File(context.filesDir, "alpine_rootfs")
     fun getTmpDir(context: Context): File = File(context.filesDir, "proot_tmp").apply { mkdirs() }
 
+    private fun existsOrSymlink(file: File): Boolean = try {
+        Os.lstat(file.absolutePath); true
+    } catch (_: Exception) { file.exists() }
+
     fun isRootfsInstalled(context: Context): Boolean {
         val rootfs = getRootfsDir(context)
-        return File(rootfs, "bin/sh").exists() && File(rootfs, "etc/alpine-release").exists()
+        return File(rootfs, "bin/busybox").exists() &&
+            File(rootfs, "etc/alpine-release").exists() &&
+            existsOrSymlink(File(rootfs, "bin/sh"))
     }
 
     fun isProfileInstalled(context: Context, profileId: String): Boolean {
@@ -59,6 +66,9 @@ object LinuxEngine {
         onStatus: (String) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         if (isRootfsInstalled(context)) {
+            val rootfs = getRootfsDir(context)
+            configureBaseRootfs(rootfs)
+            try { Os.chmod(File(rootfs, "bin/busybox").absolutePath, 0x1ED) } catch (_: Exception) {}
             LogManager.log("ENGINE", "Alpine rootfs already installed.")
             return@withContext true
         }
@@ -131,7 +141,7 @@ object LinuxEngine {
     }
 
     private fun configureBaseRootfs(rootfs: File) {
-        File(rootfs, "etc").mkdirs()
+        File(rootfs, "etc/apk").mkdirs()
         File(rootfs, "tmp").mkdirs()
         File(rootfs, "root/.azlinx").mkdirs()
         File(rootfs, "root/.config/tint2").mkdirs()
@@ -143,8 +153,8 @@ object LinuxEngine {
             "127.0.0.1 localhost azlinx\n::1 localhost\n"
         )
         File(rootfs, "etc/apk/repositories").writeText(
-            "https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/main\n" +
-                "https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/community\n"
+            "http://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/main\n" +
+                "http://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/community\n"
         )
 
         val tint2Conf = """
@@ -187,6 +197,7 @@ object LinuxEngine {
 
         val cmd = mutableListOf(
             prootBin.absolutePath,
+            "--kill-on-exit",
             "-0",
             "--link2symlink",
             "-r", rootfs.absolutePath,
@@ -234,8 +245,10 @@ object LinuxEngine {
         onStatus("جاري تثبيت حزم ${profile.title} و TigerVNC (أول مرة فقط)...")
         val installScript = """
             set -e
+            chmod 1777 /tmp 2>/dev/null || true
             apk update
-            apk add --no-cache tigervnc xauth xkbcomp xkeyboard-config dbus dbus-x11 font-dejavu xsetroot ${profile.apkPackages}
+            apk add --no-cache tigervnc xauth xkbcomp xkeyboard-config dbus dbus-x11 font-dejavu xsetroot
+            for p in ${profile.apkPackages}; do apk add --no-cache "${'$'}p" || echo "WARN: skipped ${'$'}p"; done
             mkdir -p /root/.azlinx
             touch /root/.azlinx/installed_${profile.id}
             echo "AZLINX_INSTALL_DONE"
@@ -282,7 +295,7 @@ object LinuxEngine {
 
         val geometry = if (survival1Gb) "1280x720" else "1600x900"
         val depth = if (survival1Gb) "16" else "24"
-        val localhostFlag = if (broadcastLan) "-localhost no" else "-localhost yes"
+        val localhostFlag = if (broadcastLan) "-localhost=0" else "-localhost=1"
 
         val startScript = """
             rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true

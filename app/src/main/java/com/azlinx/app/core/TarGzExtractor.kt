@@ -71,11 +71,11 @@ object TarGzExtractor {
             when (typeFlag) {
                 '5' -> {
                     outFile.mkdirs()
-                    applyMode(outFile, mode)
+                    applyMode(outFile, if (outFile.isDirectory) (mode or 0x1C0L) else mode)
                 }
                 '2' -> {
                     outFile.parentFile?.mkdirs()
-                    if (outFile.exists()) outFile.delete()
+                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
                     try {
                         Os.symlink(actualLink, outFile.absolutePath)
                     } catch (_: Exception) {
@@ -84,9 +84,9 @@ object TarGzExtractor {
                 '1' -> {
                     outFile.parentFile?.mkdirs()
                     val target = File(destDir, actualLink.removePrefix("./").removePrefix("/"))
-                    if (outFile.exists()) outFile.delete()
+                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
                     try {
-                        Os.symlink(target.absolutePath, outFile.absolutePath)
+                        Os.link(target.absolutePath, outFile.absolutePath)
                     } catch (_: Exception) {
                         if (target.exists() && target.isFile) {
                             target.copyTo(outFile, overwrite = true)
@@ -95,7 +95,7 @@ object TarGzExtractor {
                 }
                 '0', '\u0000' -> {
                     outFile.parentFile?.mkdirs()
-                    if (outFile.exists()) outFile.delete()
+                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
                     FileOutputStream(outFile).use { fos ->
                         var remaining = size
                         while (remaining > 0) {
@@ -106,7 +106,7 @@ object TarGzExtractor {
                             remaining -= n
                         }
                     }
-                    applyMode(outFile, mode)
+                    applyMode(outFile, if (outFile.isDirectory) (mode or 0x1C0L) else mode)
                 }
                 else -> {
                     skipExact(input, size)
@@ -114,6 +114,8 @@ object TarGzExtractor {
             }
             skipPadding(input, size)
         }
+        val bb = File(destDir, "bin/busybox")
+        if (bb.exists()) applyMode(bb, 0x1EDL)
     }
 
     private fun applyMode(file: File, mode: Long) {
