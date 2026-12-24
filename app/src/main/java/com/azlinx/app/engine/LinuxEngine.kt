@@ -32,15 +32,21 @@ object LinuxEngine {
     fun getRootfsDir(context: Context): File = File(context.filesDir, "alpine_rootfs")
     fun getTmpDir(context: Context): File = File(context.filesDir, "proot_tmp").apply { mkdirs() }
 
-    private fun existsOrSymlink(file: File): Boolean = try {
-        Os.lstat(file.absolutePath); true
-    } catch (_: Exception) { file.exists() }
+    private fun pathExistsEvenIfDanglingSymlink(file: File): Boolean {
+        return try {
+            Os.lstat(file.absolutePath)
+            true
+        } catch (_: Exception) {
+            file.exists()
+        }
+    }
 
     fun isRootfsInstalled(context: Context): Boolean {
         val rootfs = getRootfsDir(context)
-        return File(rootfs, "bin/busybox").exists() &&
-            File(rootfs, "etc/alpine-release").exists() &&
-            existsOrSymlink(File(rootfs, "bin/sh"))
+        val hasBusybox = File(rootfs, "bin/busybox").exists()
+        val hasRelease = File(rootfs, "etc/alpine-release").exists()
+        val hasSh = pathExistsEvenIfDanglingSymlink(File(rootfs, "bin/sh"))
+        return hasBusybox && hasRelease && hasSh
     }
 
     fun isProfileInstalled(context: Context, profileId: String): Boolean {
@@ -85,7 +91,7 @@ object LinuxEngine {
 
         for (urlStr in urls) {
             try {
-                onStatus("جاري تحميل نواة Alpine Linux ($arch — حوالي 3.5 ميجا)...")
+                onStatus("جاري تحميل نواة Alpine Linux ($arch — حوالي 3.8 ميجا)...")
                 LogManager.log("DOWNLOAD", "GET $urlStr")
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20000
@@ -126,12 +132,31 @@ object LinuxEngine {
             rootfs.mkdirs()
             onStatus("جاري فك ضغط نواة Alpine Linux...")
             LogManager.log("ENGINE", "Extracting $tarName to ${rootfs.absolutePath}")
-            TarGzExtractor.extractTarGz(cacheFile, rootfs)
+            val stats = TarGzExtractor.extractTarGz(cacheFile, rootfs)
             cacheFile.delete()
+            LogManager.log(
+                "ENGINE",
+                "Extracted files=${stats.files}, dirs=${stats.dirs}, symlinks=${stats.symlinks}"
+            )
+
+            // Guarantee bin/sh symlink exists inside rootfs
+            val shFile = File(rootfs, "bin/sh")
+            if (!pathExistsEvenIfDanglingSymlink(shFile)) {
+                try {
+                    Os.symlink("/bin/busybox", shFile.absolutePath)
+                } catch (_: Exception) {
+                }
+            }
 
             configureBaseRootfs(rootfs)
-            val ok = isRootfsInstalled(context)
-            LogManager.log("ENGINE", "Rootfs extraction result: $ok")
+            val hasBb = File(rootfs, "bin/busybox").exists()
+            val hasRel = File(rootfs, "etc/alpine-release").exists()
+            val hasSh = pathExistsEvenIfDanglingSymlink(shFile)
+            val ok = hasBb && hasRel && hasSh
+            LogManager.log(
+                "ENGINE",
+                "Rootfs verify: busybox=$hasBb, release=$hasRel, sh=$hasSh => result=$ok"
+            )
             return@withContext ok
         } catch (e: Exception) {
             LogManager.log("ENGINE", "Extraction error: ${e.message}")
@@ -141,6 +166,7 @@ object LinuxEngine {
     }
 
     private fun configureBaseRootfs(rootfs: File) {
+        File(rootfs, "etc").mkdirs()
         File(rootfs, "etc/apk").mkdirs()
         File(rootfs, "tmp").mkdirs()
         File(rootfs, "root/.azlinx").mkdirs()
@@ -152,6 +178,8 @@ object LinuxEngine {
         File(rootfs, "etc/hosts").writeText(
             "127.0.0.1 localhost azlinx\n::1 localhost\n"
         )
+        // Use HTTP for Alpine apk repos (packages are still cryptographically verified by /etc/apk/keys)
+        // so TLS/CA quirks inside PRoot never block installation.
         File(rootfs, "etc/apk/repositories").writeText(
             "http://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/main\n" +
                 "http://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/community\n"
@@ -188,6 +216,9 @@ object LinuxEngine {
         val loader32Bin = File(libDir, "libproot_loader32.so")
         val rootfs = getRootfsDir(context)
         val tmpDir = getTmpDir(context)
+
+        val dirListing = libDir.listFiles()?.joinToString { "${it.name}(x=${it.canExecute()})" } ?: "empty"
+        LogManager.log("PROOT", "nativeLibraryDir=${libDir.absolutePath} [$dirListing]")
 
         if (!prootBin.exists()) {
             throw IllegalStateException(
@@ -248,7 +279,10 @@ object LinuxEngine {
             chmod 1777 /tmp 2>/dev/null || true
             apk update
             apk add --no-cache tigervnc xauth xkbcomp xkeyboard-config dbus dbus-x11 font-dejavu xsetroot
-            for p in ${profile.apkPackages}; do apk add --no-cache "${'$'}p" || echo "WARN: skipped ${'$'}p"; done
+            for pkg in ${profile.apkPackages}; do
+                echo "Installing package: ${'$'}pkg"
+                apk add --no-cache "${'$'}pkg" || echo "WARN: optional pkg ${'$'}pkg skipped"
+            done
             mkdir -p /root/.azlinx
             touch /root/.azlinx/installed_${profile.id}
             echo "AZLINX_INSTALL_DONE"
@@ -262,7 +296,7 @@ object LinuxEngine {
                 while (reader.readLine().also { line = it } != null) {
                     val text = line ?: continue
                     LogManager.log("ALPINE", text)
-                    if (text.contains("Installing ")) {
+                    if (text.contains("Installing ") || text.contains("fetch ")) {
                         onStatus("تثبيت: ${text.take(48)}")
                     }
                 }
@@ -300,6 +334,7 @@ object LinuxEngine {
         val startScript = """
             rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true
             mkdir -p /tmp/.X11-unix /run/dbus
+            chmod 1777 /tmp /tmp/.X11-unix 2>/dev/null || true
             export DISPLAY=:1
             export XDG_RUNTIME_DIR=/tmp
             export GDK_RENDERING=image

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Fetches real Android-compatible native binaries (busybox-static from Alpine,
-and proot + proot_loader + libtalloc from Termux APT) and prepares them inside
-app/src/main/jniLibs/<abi>/ with Android-compatible lib*.so naming.
+and proot + ALL its non-system shared library dependencies like libtalloc and
+libandroid-shmem from Termux APT) into app/src/main/jniLibs/<abi>/ with
+Android-compatible lib*.so naming, and verifies zero missing dependencies.
 """
 
 import io
@@ -32,24 +33,18 @@ TERMUX_MIRRORS = [
 ]
 
 ABI_CONFIGS = [
-    {
-        "abi": "arm64-v8a",
-        "alpine_arch": "aarch64",
-        "termux_arch": "aarch64",
-    },
-    {
-        "abi": "armeabi-v7a",
-        "alpine_arch": "armv7",
-        "termux_arch": "arm",
-    },
+    {"abi": "arm64-v8a", "alpine_arch": "aarch64", "termux_arch": "aarch64"},
+    {"abi": "armeabi-v7a", "alpine_arch": "armv7", "termux_arch": "arm"},
 ]
+
+ANDROID_SYSTEM_LIBS = {
+    "libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so",
+    "libstdc++.so", "libandroid.so", "libnativewindow.so",
+}
 
 
 def download_bytes(url: str, timeout: int = 45) -> bytes:
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Azlinx-Builder/1.0"},
-    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Azlinx-Builder/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
@@ -57,6 +52,33 @@ def download_bytes(url: str, timeout: int = 45) -> bytes:
 def make_executable(path: Path):
     st = os.stat(path)
     os.chmod(path, st.st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def is_elf(path: Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except Exception:
+        return False
+
+
+def normalize_so_name(so_name: str) -> str:
+    idx = so_name.find(".so")
+    if idx != -1:
+        return so_name[: idx + 3]
+    return so_name
+
+
+def get_needed_libs(binary_path: Path) -> list:
+    try:
+        out = subprocess.check_output(
+            ["readelf", "-d", str(binary_path)],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return re.findall(r"Shared library:\s+\[([^\]]+)\]", out)
+    except Exception:
+        return []
 
 
 def fetch_alpine_busybox(alpine_arch: str, out_dir: Path) -> bool:
@@ -67,13 +89,10 @@ def fetch_alpine_busybox(alpine_arch: str, out_dir: Path) -> bool:
             idx_bytes = download_bytes(index_url)
             apk_version = None
             with tarfile.open(fileobj=io.BytesIO(idx_bytes), mode="r:gz") as tf:
-                member = tf.getmember("APKINDEX")
-                content = tf.extractfile(member).read().decode("utf-8", errors="ignore")
+                content = tf.extractfile(tf.getmember("APKINDEX")).read().decode("utf-8", errors="ignore")
                 for block in content.split("\n\n"):
-                    lines = block.splitlines()
-                    pkg = None
-                    ver = None
-                    for line in lines:
+                    pkg = ver = None
+                    for line in block.splitlines():
                         if line.startswith("P:"):
                             pkg = line[2:].strip()
                         elif line.startswith("V:"):
@@ -81,28 +100,19 @@ def fetch_alpine_busybox(alpine_arch: str, out_dir: Path) -> bool:
                     if pkg == "busybox-static" and ver:
                         apk_version = ver
                         break
-
             if not apk_version:
-                print(f"[BusyBox] busybox-static not found in {index_url}")
                 continue
 
             apk_url = f"{mirror}/{alpine_arch}/busybox-static-{apk_version}.apk"
             print(f"[BusyBox] Downloading {apk_url}")
             apk_bytes = download_bytes(apk_url)
-
             with tempfile.TemporaryDirectory() as tmp:
                 apk_path = Path(tmp) / "busybox.apk"
                 apk_path.write_bytes(apk_bytes)
                 extract_dir = Path(tmp) / "out"
                 extract_dir.mkdir()
-                subprocess.run(
-                    ["tar", "-xzf", str(apk_path), "-C", str(extract_dir)],
-                    check=False,
-                    stderr=subprocess.DEVNULL,
-                )
-                candidates = list(extract_dir.rglob("busybox.static"))
-                if not candidates:
-                    candidates = list(extract_dir.rglob("busybox"))
+                subprocess.run(["tar", "-xzf", str(apk_path), "-C", str(extract_dir)], check=False, stderr=subprocess.DEVNULL)
+                candidates = list(extract_dir.rglob("busybox.static")) or list(extract_dir.rglob("busybox"))
                 if candidates:
                     dest = out_dir / "libbusybox.so"
                     shutil.copy2(candidates[0], dest)
@@ -114,39 +124,42 @@ def fetch_alpine_busybox(alpine_arch: str, out_dir: Path) -> bool:
     return False
 
 
-def parse_termux_packages(text: str, wanted: set) -> dict:
-    found = {}
+def parse_all_termux_packages(text: str) -> dict:
+    db = {}
     for block in text.split("\n\n"):
-        pkg = None
-        filename = None
+        pkg = filename = None
+        deps = []
         for line in block.splitlines():
             if line.startswith("Package: "):
                 pkg = line[len("Package: "):].strip()
             elif line.startswith("Filename: "):
                 filename = line[len("Filename: "):].strip()
-        if pkg in wanted and filename:
-            found[pkg] = filename
-    return found
+            elif line.startswith("Depends: "):
+                raw_deps = line[len("Depends: "):].strip()
+                for part in raw_deps.split(","):
+                    first_alt = part.split("|")[0].strip()
+                    name = first_alt.split()[0].split("(")[0].strip()
+                    if name:
+                        deps.append(name)
+        if pkg and filename:
+            db[pkg] = {"filename": filename, "deps": deps}
+    return db
 
 
-def patch_elf_needed(binary_path: Path, old_prefix: str, new_name: str):
-    try:
-        out = subprocess.check_output(
-            ["readelf", "-d", str(binary_path)],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-        needed = re.findall(r"Shared library:\s+\[([^\]]+)\]", out)
-        for lib in needed:
-            if lib.startswith(old_prefix) and lib != new_name:
-                print(f"[PatchELF] {binary_path.name}: replacing {lib} -> {new_name}")
-                subprocess.run(
-                    ["patchelf", "--replace-needed", lib, new_name, str(binary_path)],
-                    check=True,
-                )
-        subprocess.run(["patchelf", "--remove-rpath", str(binary_path)], check=False)
-    except Exception as e:
-        print(f"[PatchELF] Warning for {binary_path.name}: {e}")
+def resolve_pkg_tree(db: dict, roots: list) -> list:
+    visited = set()
+    queue = list(roots)
+    order = []
+    while queue:
+        p = queue.pop(0)
+        if p in visited or p not in db:
+            continue
+        visited.add(p)
+        order.append(p)
+        for d in db[p]["deps"]:
+            if d not in visited and d in db:
+                queue.append(d)
+    return order
 
 
 def fetch_termux_proot(termux_arch: str, out_dir: Path) -> bool:
@@ -155,74 +168,82 @@ def fetch_termux_proot(termux_arch: str, out_dir: Path) -> bool:
         try:
             print(f"[PRoot] Fetching Termux index: {pkg_url}")
             idx_text = download_bytes(pkg_url, timeout=60).decode("utf-8", errors="ignore")
-            pkgs = parse_termux_packages(idx_text, {"proot", "libtalloc"})
-            if "proot" not in pkgs or "libtalloc" not in pkgs:
-                print(f"[PRoot] Missing packages in index: {pkgs}")
+            db = parse_all_termux_packages(idx_text)
+            if "proot" not in db:
                 continue
+
+            pkg_list = resolve_pkg_tree(db, ["proot", "libtalloc", "libandroid-shmem"])
+            print(f"[PRoot] Resolved dependency packages ({termux_arch}): {pkg_list}")
 
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
                 extract_dir = tmp_path / "extracted"
                 extract_dir.mkdir()
 
-                for name, rel_path in pkgs.items():
-                    deb_url = f"{mirror}/{rel_path}"
+                for name in pkg_list:
+                    deb_url = f"{mirror}/{db[name]['filename']}"
                     print(f"[PRoot] Downloading {name}: {deb_url}")
                     deb_file = tmp_path / f"{name}.deb"
                     deb_file.write_bytes(download_bytes(deb_url, timeout=60))
-                    subprocess.run(
-                        ["dpkg-deb", "-x", str(deb_file), str(extract_dir)],
-                        check=True,
-                    )
+                    subprocess.run(["dpkg-deb", "-x", str(deb_file), str(extract_dir)], check=True)
 
                 proot_bins = [
                     p for p in extract_dir.rglob("proot")
-                    if p.is_file() and not p.is_symlink() and "bin" in str(p)
+                    if p.is_file() and not p.is_symlink() and "bin" in str(p) and is_elf(p)
                 ]
-                loader_bins = [
-                    p for p in extract_dir.rglob("loader")
-                    if p.is_file() and not p.is_symlink()
-                ]
-                loader32_bins = [
-                    p for p in extract_dir.rglob("loader32")
-                    if p.is_file() and not p.is_symlink()
-                ]
-                talloc_libs = [
-                    p for p in extract_dir.rglob("libtalloc.so*")
-                    if p.is_file() and not p.is_symlink()
-                ]
-
-                if not proot_bins or not talloc_libs:
-                    print(f"[PRoot] Could not locate extracted binaries: proot={proot_bins}, talloc={talloc_libs}")
+                if not proot_bins:
+                    print("[PRoot] proot binary not found after extraction")
                     continue
 
                 dest_proot = out_dir / "libproot.so"
-                dest_talloc = out_dir / "libtalloc.so"
-
                 shutil.copy2(proot_bins[0], dest_proot)
-                shutil.copy2(talloc_libs[0], dest_talloc)
-
-                subprocess.run(["patchelf", "--set-soname", "libtalloc.so", str(dest_talloc)], check=False)
-                subprocess.run(["patchelf", "--remove-rpath", str(dest_talloc)], check=False)
-                patch_elf_needed(dest_proot, "libtalloc.so", "libtalloc.so")
-
                 make_executable(dest_proot)
-                make_executable(dest_talloc)
 
-                if loader_bins:
-                    dest_loader = out_dir / "libproot_loader.so"
-                    shutil.copy2(loader_bins[0], dest_loader)
-                    make_executable(dest_loader)
-                    print(f"[PRoot] Saved {dest_loader} ({dest_loader.stat().st_size} bytes)")
+                for loader_name, out_name in [("loader", "libproot_loader.so"), ("loader32", "libproot_loader32.so")]:
+                    found = [p for p in extract_dir.rglob(loader_name) if p.is_file() and not p.is_symlink() and is_elf(p)]
+                    if found:
+                        dest = out_dir / out_name
+                        shutil.copy2(found[0], dest)
+                        make_executable(dest)
+                        print(f"[PRoot] Saved {dest} ({dest.stat().st_size} bytes)")
 
-                if loader32_bins:
-                    dest_loader32 = out_dir / "libproot_loader32.so"
-                    shutil.copy2(loader32_bins[0], dest_loader32)
-                    make_executable(dest_loader32)
-                    print(f"[PRoot] Saved {dest_loader32} ({dest_loader32.stat().st_size} bytes)")
+                bundled_libs = {}
+                for p in extract_dir.rglob("lib*.so*"):
+                    if not p.is_file() or p.is_symlink() or not is_elf(p):
+                        continue
+                    norm_name = normalize_so_name(p.name)
+                    if norm_name in {"libproot.so", "libbusybox.so"} or norm_name in ANDROID_SYSTEM_LIBS:
+                        continue
+                    dest_lib = out_dir / norm_name
+                    shutil.copy2(p, dest_lib)
+                    subprocess.run(["patchelf", "--set-soname", norm_name, str(dest_lib)], check=False)
+                    subprocess.run(["patchelf", "--remove-rpath", str(dest_lib)], check=False)
+                    make_executable(dest_lib)
+                    bundled_libs[norm_name] = dest_lib
+                    print(f"[PRoot] Bundled dep lib: {dest_lib.name} (from {p.name}, {dest_lib.stat().st_size} bytes)")
 
-                print(f"[PRoot] Saved {dest_proot} ({dest_proot.stat().st_size} bytes)")
-                print(f"[PRoot] Saved {dest_talloc} ({dest_talloc.stat().st_size} bytes)")
+                all_elfs = [dest_proot] + list(bundled_libs.values())
+                for elf in all_elfs:
+                    subprocess.run(["patchelf", "--remove-rpath", str(elf)], check=False)
+                    for needed in get_needed_libs(elf):
+                        norm = normalize_so_name(needed)
+                        if needed != norm and norm in bundled_libs:
+                            print(f"[PatchELF] {elf.name}: {needed} -> {norm}")
+                            subprocess.run(["patchelf", "--replace-needed", needed, norm, str(elf)], check=True)
+
+                missing = []
+                for elf in all_elfs:
+                    deps = get_needed_libs(elf)
+                    print(f"[Verify] {elf.name} needs: {deps}")
+                    for dep in deps:
+                        if dep in ANDROID_SYSTEM_LIBS:
+                            continue
+                        if not (out_dir / dep).exists():
+                            missing.append(f"{elf.name} -> {dep}")
+
+                if missing:
+                    raise RuntimeError(f"Missing native shared libraries for {termux_arch}: {missing}")
+
                 return True
         except Exception as e:
             print(f"[PRoot] Mirror failed ({mirror}): {e}")

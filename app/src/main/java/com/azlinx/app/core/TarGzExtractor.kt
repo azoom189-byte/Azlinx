@@ -8,24 +8,34 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
+data class ExtractStats(
+    val files: Int,
+    val dirs: Int,
+    val symlinks: Int
+)
+
 /**
- * Pure Kotlin .tar.gz extractor preserving POSIX executable bits and symlinks
- * for Alpine Linux minirootfs extraction without requiring external tools.
+ * Pure Kotlin .tar.gz extractor preserving POSIX executable bits, symlinks,
+ * and hardlinks for Alpine Linux minirootfs without requiring external tools.
  */
 object TarGzExtractor {
 
-    fun extractTarGz(tarGzFile: File, destDir: File) {
+    fun extractTarGz(tarGzFile: File, destDir: File): ExtractStats {
         destDir.mkdirs()
         GZIPInputStream(BufferedInputStream(FileInputStream(tarGzFile), 65536)).use { gzis ->
-            extractTar(gzis, destDir)
+            return extractTar(gzis, destDir)
         }
     }
 
-    private fun extractTar(input: InputStream, destDir: File) {
+    private fun extractTar(input: InputStream, destDir: File): ExtractStats {
         val header = ByteArray(512)
         val buffer = ByteArray(32768)
         var longLinkName: String? = null
         var longName: String? = null
+
+        var fileCount = 0
+        var dirCount = 0
+        var symlinkCount = 0
 
         while (true) {
             val read = readFully(input, header)
@@ -44,7 +54,7 @@ object TarGzExtractor {
             longName = null
             longLinkName = null
 
-            // Handle GNU long name / long link entries
+            // GNU long name / long link entries
             if (typeFlag == 'L' || typeFlag == 'K') {
                 val data = readExactBytes(input, size)
                 skipPadding(input, size)
@@ -71,31 +81,37 @@ object TarGzExtractor {
             when (typeFlag) {
                 '5' -> {
                     outFile.mkdirs()
-                    applyMode(outFile, if (outFile.isDirectory) (mode or 0x1C0L) else mode)
+                    // Keep owner rwx (0700) on dirs so subsequent extractions and cleanup never hit EACCES
+                    applyMode(outFile, mode or 0x1C0L)
+                    dirCount++
                 }
                 '2' -> {
                     outFile.parentFile?.mkdirs()
-                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
+                    deleteIgnoringSymlinkTarget(outFile)
                     try {
                         Os.symlink(actualLink, outFile.absolutePath)
+                        symlinkCount++
                     } catch (_: Exception) {
                     }
                 }
                 '1' -> {
                     outFile.parentFile?.mkdirs()
                     val target = File(destDir, actualLink.removePrefix("./").removePrefix("/"))
-                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
+                    deleteIgnoringSymlinkTarget(outFile)
                     try {
                         Os.link(target.absolutePath, outFile.absolutePath)
+                        fileCount++
                     } catch (_: Exception) {
                         if (target.exists() && target.isFile) {
                             target.copyTo(outFile, overwrite = true)
+                            applyMode(outFile, mode)
+                            fileCount++
                         }
                     }
                 }
                 '0', '\u0000' -> {
                     outFile.parentFile?.mkdirs()
-                    try { Os.remove(outFile.absolutePath) } catch (_: Exception) { if (outFile.exists()) outFile.delete() }
+                    deleteIgnoringSymlinkTarget(outFile)
                     FileOutputStream(outFile).use { fos ->
                         var remaining = size
                         while (remaining > 0) {
@@ -106,7 +122,8 @@ object TarGzExtractor {
                             remaining -= n
                         }
                     }
-                    applyMode(outFile, if (outFile.isDirectory) (mode or 0x1C0L) else mode)
+                    applyMode(outFile, mode)
+                    fileCount++
                 }
                 else -> {
                     skipExact(input, size)
@@ -114,8 +131,22 @@ object TarGzExtractor {
             }
             skipPadding(input, size)
         }
-        val bb = File(destDir, "bin/busybox")
-        if (bb.exists()) applyMode(bb, 0x1EDL)
+
+        // Explicitly ensure busybox is executable inside rootfs
+        val busybox = File(destDir, "bin/busybox")
+        if (busybox.exists()) {
+            applyMode(busybox, 0x1EDL) // 0755
+        }
+
+        return ExtractStats(files = fileCount, dirs = dirCount, symlinks = symlinkCount)
+    }
+
+    private fun deleteIgnoringSymlinkTarget(file: File) {
+        try {
+            Os.remove(file.absolutePath)
+        } catch (_: Exception) {
+            if (file.exists()) file.delete()
+        }
     }
 
     private fun applyMode(file: File, mode: Long) {
