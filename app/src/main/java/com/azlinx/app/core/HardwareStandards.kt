@@ -12,7 +12,7 @@ import java.net.NetworkInterface
 enum class ProfileSuitability(val labelAr: String) {
     RECOMMENDED("موصى به لجهازك"),
     SURVIVAL_OK("يعمل بوضع الرام الواحد"),
-    HEAVY("ثقيل على الرام الحالي")
+    HEAVY("يحتاج رام أعلى")
 }
 
 data class DesktopProfile(
@@ -42,15 +42,15 @@ data class HardwareReport(
 
 object HardwareStandards {
 
-    val profiles = listOf(
+    val alpineProfiles = listOf(
         DesktopProfile(
             id = "xfce",
             title = "Azlinx OS — XFCE الكامل (موصى به)",
-            ramEstimate = "280 - 420 MB RAM",
-            minFreeMbRecommended = 750,
+            ramEstimate = "260 - 420 MB RAM",
+            minFreeMbRecommended = 700,
             minTotalMbRequired = 3400,
-            description = "واجهة نظام تشغيل حقيقية: شريط مهام سفلي، قائمة ابدأ بالبحث، خلفية عصرية، أيقونات سطح مكتب، ثيم داكن، ودعم العربية.",
-            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator adwaita-icon-theme arc-theme gnome-themes-extra font-noto-arabic gvfs bash curl htop",
+            description = "واجهة نظام تشغيل حقيقية: شريط مهام سفلي، قائمة ابدأ، خلفية داكنة، أيقونات ملوّنة، ودعم العربية.",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator tango-icon-theme adwaita-icon-theme font-noto-arabic gvfs bash curl htop",
             startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
         ),
         DesktopProfile(
@@ -60,7 +60,7 @@ object HardwareStandards {
             minFreeMbRecommended = 600,
             minTotalMbRequired = 3400,
             description = "واجهة كمبيوتر كاملة بقائمة ابدأ وشريط مهام وإعدادات متكاملة واستهلاك رام منخفض جداً.",
-            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox adwaita-icon-theme font-noto-arabic bash",
+            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox tango-icon-theme adwaita-icon-theme font-noto-arabic bash",
             startCommand = "dbus-run-session -- startlxqt"
         ),
         DesktopProfile(
@@ -70,7 +70,7 @@ object HardwareStandards {
             minFreeMbRecommended = 300,
             minTotalMbRequired = 2000,
             description = "أسرع واجهة لأجهزة 4 جيجا رام برام فاضي محدود. تأتي مع خلفية وأيقونات سطح مكتب وشريط مهام سفلي.",
-            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad adwaita-icon-theme font-noto-arabic bash",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad tango-icon-theme adwaita-icon-theme font-noto-arabic bash",
             startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
         ),
         DesktopProfile(
@@ -84,6 +84,85 @@ object HardwareStandards {
             startCommand = "exec jwm"
         )
     )
+
+    val ubuntuProfiles = listOf(
+        DesktopProfile(
+            id = "xfce",
+            title = "Ubuntu 24.04 — XFCE Desktop (موصى به)",
+            ramEstimate = "450 - 800 MB RAM",
+            minFreeMbRecommended = 850,
+            minTotalMbRequired = 3400,
+            description = "تجربة أوبونتو الكاملة بواجهة داكنة، متجر برامج لتثبيت Firefox وPython وNode.js وحزم .deb.",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto tango-icon-theme adwaita-icon-theme fonts-dejavu-core fonts-noto-core curl git nano htop",
+            startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
+        ),
+        DesktopProfile(
+            id = "openbox",
+            title = "Ubuntu 24.04 — Openbox خفيف",
+            ramEstimate = "220 - 380 MB RAM",
+            minFreeMbRecommended = 500,
+            minTotalMbRequired = 2500,
+            description = "نفس قوة أوبونتو وحزم apt مع واجهة فائقة الخفة لتوفير الرام.",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad tango-icon-theme fonts-dejavu-core curl git nano",
+            startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
+        )
+    )
+
+    val kaliProfiles = listOf(
+        DesktopProfile(
+            id = "xfce",
+            title = "Kali Linux — Cyber XFCE (موصى به)",
+            ramEstimate = "480 - 850 MB RAM",
+            minFreeMbRecommended = 850,
+            minTotalMbRequired = 3400,
+            description = "سطح مكتب Kali الداكن مع أدوات الشبكات الأساسية (nmap/netcat/python3) ومتجر لتثبيت حزم Kali الأمنية.",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad tango-icon-theme adwaita-icon-theme fonts-dejavu-core curl git nano htop nmap netcat-openbsd dnsutils iputils-ping python3",
+            startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
+        ),
+        DesktopProfile(
+            id = "openbox",
+            title = "Kali Linux — Openbox سريع",
+            ramEstimate = "240 - 400 MB RAM",
+            minFreeMbRecommended = 500,
+            minTotalMbRequired = 2500,
+            description = "واجهة سريعة لـ Kali للأدوات الطرفية وفحص الشبكات بأقل استهلاك رام.",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad tango-icon-theme fonts-dejavu-core curl git nano nmap python3",
+            startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
+        )
+    )
+
+    val archProfiles = listOf(
+        DesktopProfile(
+            id = "xfce",
+            title = "EndeavourOS Workstation (وضع 1GB كامل)",
+            ramEstimate = "650 - 1024 MB RAM",
+            minFreeMbRecommended = 950,
+            minTotalMbRequired = 3400,
+            description = "محطة عمل Arch Linux بطابع EndeavourOS الفضائي: ثيم Arc-Dark، أدوات برمجة كاملة، وأحدث الحزم عبر pacman.",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator tango-icon-theme adwaita-icon-theme arc-gtk-theme ttf-dejavu noto-fonts curl git htop fastfetch python nano",
+            startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
+        ),
+        DesktopProfile(
+            id = "openbox",
+            title = "Arch / EndeavourOS — Openbox خفيف",
+            ramEstimate = "280 - 450 MB RAM",
+            minFreeMbRecommended = 550,
+            minTotalMbRequired = 2500,
+            description = "نظام Arch Linux ARM مع pacman وواجهة Openbox خفيفة.",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad tango-icon-theme ttf-dejavu curl git htop nano",
+            startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
+        )
+    )
+
+    // Backward-compatible alias
+    val profiles: List<DesktopProfile> get() = alpineProfiles
+
+    fun profilesForDistro(distroId: String): List<DesktopProfile> = when (distroId) {
+        "ubuntu" -> ubuntuProfiles
+        "kali" -> kaliProfiles
+        "arch" -> archProfiles
+        else -> alpineProfiles
+    }
 
     fun inspect(context: Context): HardwareReport {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

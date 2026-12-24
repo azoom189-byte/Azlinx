@@ -52,7 +52,7 @@
         android:id="@+id/btnToggleToolbar"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
-        android:layout_gravity="top|end"
+        android:layout_gravity="top|right"
         android:layout_margin="10dp"
         android:background="@drawable/bg_toolbar_pill"
         android:gravity="center"

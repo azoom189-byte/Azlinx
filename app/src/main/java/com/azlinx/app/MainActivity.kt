@@ -1,6 +1,7 @@
 package com.azlinx.app
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -15,6 +16,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import com.azlinx.app.core.DesktopProfile
+import com.azlinx.app.core.DistroCatalog
+import com.azlinx.app.core.DistroSpec
 import com.azlinx.app.core.HardwareReport
 import com.azlinx.app.core.HardwareStandards
 import com.azlinx.app.core.LogManager
@@ -35,7 +38,8 @@ class MainActivity : AppCompatActivity() {
     private var launchJob: Job? = null
 
     private lateinit var report: HardwareReport
-    private var selectedProfile: DesktopProfile = HardwareStandards.profiles.first()
+    private var selectedDistro: DistroSpec = DistroCatalog.distros.first()
+    private var selectedProfile: DesktopProfile = HardwareStandards.profilesForDistro("alpine").first()
 
     private lateinit var tvDeviceModeTag: TextView
     private lateinit var tvArchBadge: TextView
@@ -47,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchSurvival1Gb: SwitchCompat
     private lateinit var switchTvBroadcast: SwitchCompat
     private lateinit var tvLanIpInfo: TextView
+    private lateinit var distrosContainer: LinearLayout
     private lateinit var profilesContainer: LinearLayout
     private lateinit var tvEngineStatus: TextView
     private lateinit var progressEngine: ProgressBar
@@ -68,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         switchSurvival1Gb = findViewById(R.id.switchSurvival1Gb)
         switchTvBroadcast = findViewById(R.id.switchTvBroadcast)
         tvLanIpInfo = findViewById(R.id.tvLanIpInfo)
+        distrosContainer = findViewById(R.id.distrosContainer)
         profilesContainer = findViewById(R.id.profilesContainer)
         tvEngineStatus = findViewById(R.id.tvEngineStatus)
         progressEngine = findViewById(R.id.progressEngine)
@@ -75,7 +81,7 @@ class MainActivity : AppCompatActivity() {
         btnOpenDesktop = findViewById(R.id.btnOpenDesktop)
         btnStopLinux = findViewById(R.id.btnStopLinux)
 
-        LogManager.log("APP", "Azlinx started on ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+        LogManager.log("APP", "Azlinx v1.2.0 Multi-OS started on ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
 
         refreshHardwareAndProfiles()
 
@@ -112,12 +118,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnResetRootfs).setOnClickListener {
+            val distro = selectedDistro
             AlertDialog.Builder(this)
-                .setTitle("إعادة تهيئة نظام لينكس")
-                .setMessage("سيتم حذف ملفات Alpine المثبتة لإعادة التثبيت من جديد. هل أنت متأكد؟")
-                .setPositiveButton("نعم، احذف") { _, _ ->
-                    LinuxEngine.resetRootfs(this)
-                    tvEngineStatus.text = "الحالة: تم تصفير النظام، جاهز لتثبيت نظيف"
+                .setTitle("حذف نظام ${distro.shortTitle} فقط")
+                .setMessage("سيتم حذف ملفات ${distro.name} لإعادة تثبيته من جديد دون المساس ببقية الأنظمة المثبّتة. هل أنت متأكد؟")
+                .setPositiveButton("نعم، احذف ${distro.shortTitle}") { _, _ ->
+                    LinuxEngine.resetRootfs(this, distro)
+                    renderDistros()
+                    renderProfiles()
+                    tvEngineStatus.text = "الحالة: تم حذف ${distro.shortTitle} بنجاح، وبقية الأنظمة محفوظة"
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
@@ -136,7 +145,7 @@ class MainActivity : AppCompatActivity() {
         tvDeviceModeTag.text = if (report.isAndroidTv) {
             "وضع Android TV / Xiaomi Mi TV — يوصى بوضع مستقبل شاشة PC"
         } else {
-            "وضع الجوال المضيف (Host) — تشغيل لينكس + بث إلى Mi TV"
+            "Multi-OS Host — Alpine / Ubuntu / Kali / EndeavourOS"
         }
 
         val totalGb = String.format("%.1f GB", report.totalRamMb / 1024f)
@@ -154,7 +163,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             tvRamStatusBadge.text = "أقل من 4GB — وضع TV/Micro"
             tvRamStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.az_cyan))
-            selectedProfile = HardwareStandards.profiles.last()
         }
 
         if (report.isLowFreeRam) {
@@ -173,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         updateLanIpText(switchTvBroadcast.isChecked)
+        renderDistros()
         renderProfiles()
     }
 
@@ -185,19 +194,74 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderDistros() {
+        distrosContainer.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+
+        for (distro in DistroCatalog.distros) {
+            val view = inflater.inflate(R.layout.item_distro_card, distrosContainer, false)
+            val tvName = view.findViewById<TextView>(R.id.tvDistroName)
+            val tvStatus = view.findViewById<TextView>(R.id.tvDistroStatus)
+            val tvMeta = view.findViewById<TextView>(R.id.tvDistroMeta)
+            val tvDesc = view.findViewById<TextView>(R.id.tvDistroDesc)
+
+            val installed = LinuxEngine.isRootfsInstalled(this, distro)
+            val isActive = LinuxEngine.isRunning && LinuxEngine.activeDistroId == distro.id
+
+            tvName.text = distro.name
+            tvMeta.text = "${distro.badge}  |  الرام: ${distro.ramTier}  |  النواة: ${distro.downloadSizeLabel}"
+            try {
+                tvMeta.setTextColor(Color.parseColor(distro.accentHex))
+            } catch (_: Exception) {
+            }
+            tvDesc.text = distro.description
+
+            when {
+                isActive -> {
+                    tvStatus.text = "يعمل الآن ●"
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.az_accent))
+                }
+                installed -> {
+                    tvStatus.text = "مثبّت ✓"
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.az_cyan))
+                }
+                else -> {
+                    tvStatus.text = "جاهز للتحميل"
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.az_text_secondary))
+                }
+            }
+
+            view.isSelected = (distro.id == selectedDistro.id)
+            view.setOnClickListener {
+                selectedDistro = distro
+                val list = HardwareStandards.profilesForDistro(distro.id)
+                selectedProfile = list.firstOrNull { it.id == distro.defaultDesktopId } ?: list.first()
+                renderDistros()
+                renderProfiles()
+            }
+            distrosContainer.addView(view)
+        }
+    }
+
     private fun renderProfiles() {
         profilesContainer.removeAllViews()
         val inflater = LayoutInflater.from(this)
         val survival = switchSurvival1Gb.isChecked
+        val distro = selectedDistro
+        val list = HardwareStandards.profilesForDistro(distro.id)
 
-        for (profile in HardwareStandards.profiles) {
+        if (list.none { it.id == selectedProfile.id }) {
+            selectedProfile = list.first()
+        }
+
+        for (profile in list) {
             val view = inflater.inflate(R.layout.item_desktop_profile, profilesContainer, false)
             val tvName = view.findViewById<TextView>(R.id.tvProfileName)
             val tvBadge = view.findViewById<TextView>(R.id.tvProfileBadge)
             val tvSpecs = view.findViewById<TextView>(R.id.tvProfileSpecs)
             val tvDesc = view.findViewById<TextView>(R.id.tvProfileDesc)
 
-            val installedMark = if (LinuxEngine.isProfileInstalled(this, profile.id)) " ✓ مثبت" else ""
+            val installedMark = if (LinuxEngine.isProfileInstalled(this, distro, profile.id)) " ✓ مثبت" else ""
             tvName.text = "${profile.title}$installedMark"
             tvSpecs.text = "الاستهلاك المتوقع: ${profile.ramEstimate}"
             tvDesc.text = profile.description
@@ -218,6 +282,12 @@ class MainActivity : AppCompatActivity() {
             }
             profilesContainer.addView(view)
         }
+
+        btnLaunchLinux.text = if (LinuxEngine.isProfileInstalled(this, distro, selectedProfile.id)) {
+            "تشغيل ${distro.shortTitle} الآن"
+        } else {
+            "تثبيت وتشغيل ${distro.shortTitle}"
+        }
     }
 
     private fun startLinuxSession() {
@@ -229,6 +299,7 @@ class MainActivity : AppCompatActivity() {
 
         val survival = switchSurvival1Gb.isChecked
         val broadcastLan = switchTvBroadcast.isChecked
+        val distro = selectedDistro
         val profile = selectedProfile
         val resolution = if (survival) "1280x720" else "1600x900"
 
@@ -239,6 +310,7 @@ class MainActivity : AppCompatActivity() {
         launchJob = uiScope.launch {
             val ok = LinuxEngine.startDesktop(
                 context = this@MainActivity,
+                distro = distro,
                 profile = profile,
                 survival1Gb = survival,
                 broadcastLan = broadcastLan
@@ -251,12 +323,13 @@ class MainActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 btnLaunchLinux.isEnabled = true
                 progressEngine.visibility = View.GONE
+                renderDistros()
                 renderProfiles()
 
                 if (ok) {
                     val svcIntent = Intent(this@MainActivity, LinuxHostService::class.java).apply {
                         action = LinuxHostService.ACTION_START
-                        putExtra(LinuxHostService.EXTRA_PROFILE_NAME, profile.title)
+                        putExtra(LinuxHostService.EXTRA_PROFILE_NAME, "${distro.shortTitle} (${profile.id.uppercase()})")
                         putExtra(LinuxHostService.EXTRA_RESOLUTION, resolution)
                         putExtra(LinuxHostService.EXTRA_BROADCAST_LAN, broadcastLan)
                     }
@@ -269,7 +342,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(
                         this@MainActivity,
-                        "تعذّر الإقلاع — افتح «سجل التشغيل الحي» وانسخه لإصلاح المشكلة",
+                        "تعذّر إقلاع ${distro.shortTitle} — افتح «سجل التشغيل الحي» وانسخه لإصلاح المشكلة",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -286,7 +359,8 @@ class MainActivity : AppCompatActivity() {
         LinuxEngine.stopDesktop()
         progressEngine.visibility = View.GONE
         btnLaunchLinux.isEnabled = true
-        tvEngineStatus.text = "الحالة: تم إيقاف بيئة لينكس"
+        renderDistros()
+        tvEngineStatus.text = "الحالة: تم إيقاف بيئة لينكس وخادم العرض بالكامل"
     }
 
     private fun openLocalDesktop() {
