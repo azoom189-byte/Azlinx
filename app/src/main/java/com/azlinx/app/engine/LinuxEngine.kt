@@ -274,15 +274,26 @@ object LinuxEngine {
         }
 
         onStatus("جاري تثبيت حزم ${profile.title} و TigerVNC (أول مرة فقط)...")
+        File(getRootfsDir(context), "usr/share/icons").listFiles()
+            ?.filter { it.name.contains("Papirus", ignoreCase = true) }
+            ?.forEach { it.deleteRecursively() }
+
         val installScript = """
             set -e
             chmod 1777 /tmp 2>/dev/null || true
+            apk del --no-scripts papirus-icon-theme 2>/dev/null || true
             apk update
-            apk add --no-cache tigervnc xauth xkbcomp xkeyboard-config dbus dbus-x11 font-dejavu xsetroot
+            VALID_PKGS="tigervnc xauth xkbcomp xkeyboard-config dbus dbus-x11 font-dejavu xsetroot"
             for pkg in ${profile.apkPackages}; do
-                echo "Installing package: ${'$'}pkg"
-                apk add --no-cache "${'$'}pkg" || echo "WARN: optional pkg ${'$'}pkg skipped"
+                if apk search -e "${'$'}pkg" 2>/dev/null | grep -q .; then
+                    VALID_PKGS="${'$'}VALID_PKGS ${'$'}pkg"
+                else
+                    echo "WARN: optional pkg ${'$'}pkg skipped"
+                fi
             done
+            echo "Batch installing: ${'$'}VALID_PKGS"
+            apk add ${'$'}VALID_PKGS
+            rm -rf /var/cache/apk/* 2>/dev/null || true
             mkdir -p /root/.azlinx
             touch /root/.azlinx/installed_${profile.id}_v2
             echo "AZLINX_INSTALL_DONE"

@@ -50,7 +50,7 @@ object HardwareStandards {
             minFreeMbRecommended = 750,
             minTotalMbRequired = 3400,
             description = "واجهة نظام تشغيل حقيقية: شريط مهام سفلي، قائمة ابدأ بالبحث، خلفية عصرية، أيقونات سطح مكتب، ثيم داكن، ودعم العربية.",
-            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator papirus-icon-theme adwaita-icon-theme arc-theme gnome-themes-extra font-noto font-noto-arabic gvfs bash curl htop",
+            apkPackages = "xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad ristretto galculator adwaita-icon-theme arc-theme gnome-themes-extra font-noto-arabic gvfs bash curl htop",
             startCommand = "/bin/sh /root/.azlinx/launch_xfce.sh"
         ),
         DesktopProfile(
@@ -60,7 +60,7 @@ object HardwareStandards {
             minFreeMbRecommended = 600,
             minTotalMbRequired = 3400,
             description = "واجهة كمبيوتر كاملة بقائمة ابدأ وشريط مهام وإعدادات متكاملة واستهلاك رام منخفض جداً.",
-            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox papirus-icon-theme adwaita-icon-theme font-noto font-noto-arabic bash",
+            apkPackages = "lxqt-session lxqt-panel lxqt-runner pcmanfm-qt qterminal openbox adwaita-icon-theme font-noto-arabic bash",
             startCommand = "dbus-run-session -- startlxqt"
         ),
         DesktopProfile(
@@ -70,7 +70,7 @@ object HardwareStandards {
             minFreeMbRecommended = 300,
             minTotalMbRequired = 2000,
             description = "أسرع واجهة لأجهزة 4 جيجا رام برام فاضي محدود. تأتي مع خلفية وأيقونات سطح مكتب وشريط مهام سفلي.",
-            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad papirus-icon-theme adwaita-icon-theme font-noto font-noto-arabic bash",
+            apkPackages = "openbox tint2 pcmanfm lxterminal mousepad adwaita-icon-theme font-noto-arabic bash",
             startCommand = "dbus-run-session -- /bin/sh -c 'pcmanfm --desktop --set-wallpaper=/root/.azlinx/wallpaper.png --wallpaper-mode=crop & tint2 & exec openbox-session'"
         ),
         DesktopProfile(
