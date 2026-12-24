@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azlinx</string>
+    <string name="subtitle_tagline">بيئة لينكس خفيفة للجوال وشاشة Mi TV</string>
+    <string name="ram_standards_title">فحص معايير الجهاز والرام</string>
+    <string name="survival_mode_title">وضع الرام الواحد (1GB Survival Mode)</string>
+    <string name="survival_mode_desc">يوقف الظلال والمؤثرات ويضبط الدقة إلى 1280×720 لتشغيل سلس حتى لو الرام الفاضي 1 جيجا فقط</string>
+    <string name="tv_broadcast_title">بث سطح المكتب إلى Xiaomi Mi TV (LAN)</string>
+    <string name="tv_broadcast_desc">يتيح لقطعة شاومي اكتشاف جوالك تلقائياً وعرض لينكس كشاشة PC على التلفزيون</string>
+    <string name="btn_install_launch">تثبيت وتشغيل سطح المكتب</string>
+    <string name="btn_open_desktop">فتح الشاشة الآن</string>
+    <string name="btn_stop_engine">إيقاف النظام</string>
+    <string name="btn_tv_receiver">وضع مستقبل Mi TV (شاشة PC)</string>
+    <string name="btn_console">سجل التشغيل الحي (Logs)</string>
+    <string name="btn_copy_logs">نسخ السجل كاملاً</string>
+    <string name="btn_clear_logs">مسح</string>
+    <string name="tv_receiver_title">Azlinx — وضع شاشة PC للتلفزيون</string>
+    <string name="tv_searching">جاري البحث عن جوال Azlinx على نفس شبكة الواي فاي...</string>
+    <string name="tv_manual_connect">اتصال يدوي بعنوان IP</string>
+    <string name="connect_now">اتصال الآن</string>
+</resources>

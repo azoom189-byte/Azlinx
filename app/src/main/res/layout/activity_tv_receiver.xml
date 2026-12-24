@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/az_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/tv_receiver_title"
+            android:textColor="@color/az_cyan"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvDiscoveryStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/tv_searching"
+            android:textColor="@color/az_text_secondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/discoveredHostsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="18dp"
+            android:background="@color/az_border" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/tv_manual_connect"
+            android:textColor="@color/az_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etHostIp"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="2"
+                android:background="@drawable/bg_card_focusable"
+                android:hint="192.168.1.x"
+                android:inputType="text"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/az_text_primary"
+                android:textColorHint="@color/az_text_secondary" />
+
+            <EditText
+                android:id="@+id/etHostPort"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card_focusable"
+                android:hint="5901"
+                android:inputType="number"
+                android:paddingHorizontal="12dp"
+                android:text="5901"
+                android:textColor="@color/az_text_primary"
+                android:textColorHint="@color/az_text_secondary" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnManualConnect"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_btn_primary"
+            android:focusable="true"
+            android:text="@string/connect_now"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="تلميح للريموت على Xiaomi Mi TV: استخدم أسهم الريموت لتحريك مؤشر الماوس، زر OK للنقر اليسار، والضغط المطوّل على OK أو زر القائمة للنقر اليمين. إذا شبكت ماوس وكيبورد بلوتوث يشتغلون مثل الكمبيوتر مباشرة."
+            android:textColor="@color/az_text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>

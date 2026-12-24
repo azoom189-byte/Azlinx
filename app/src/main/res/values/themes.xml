@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Azlinx" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/az_bg</item>
+        <item name="colorPrimary">@color/az_accent</item>
+        <item name="colorSecondary">@color/az_cyan</item>
+        <item name="colorSurface">@color/az_surface</item>
+        <item name="android:statusBarColor">@color/az_bg</item>
+        <item name="android:navigationBarColor">@color/az_bg</item>
+    </style>
+
+    <style name="Theme.Azlinx.Fullscreen" parent="Theme.Azlinx">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>
